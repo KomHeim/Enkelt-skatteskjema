@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:aarsoppgjor:test:1" elementFormDefault="qualified">
+  <xs:element name="LocalTest">
+    <xs:complexType><xs:sequence>
+      <xs:element name="Company"><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="[0-9]{9}"/></xs:restriction></xs:simpleType></xs:element>
+      <xs:element name="Year" type="xs:gYear"/>
+      <xs:choice>
+        <xs:sequence>
+          <xs:element name="Business"><xs:complexType><xs:sequence>
+            <xs:element name="BeforeTax" type="xs:decimal"/>
+            <xs:element name="TaxBase" type="xs:decimal"/>
+          </xs:sequence></xs:complexType></xs:element>
+          <xs:element name="TaxReturn"><xs:complexType><xs:sequence>
+            <xs:element name="Income" type="xs:decimal"/>
+            <xs:element name="Tax" type="xs:decimal"/>
+            <xs:element name="Loss" type="xs:decimal"/>
+          </xs:sequence></xs:complexType></xs:element>
+        </xs:sequence>
+        <xs:element name="AnnualAccounts"><xs:complexType><xs:sequence>
+          <xs:element name="Net" type="xs:decimal"/>
+          <xs:element name="Assets" type="xs:decimal"/>
+        </xs:sequence></xs:complexType></xs:element>
+        <xs:element name="Shareholders"><xs:complexType><xs:sequence>
+          <xs:element name="Shares" type="xs:positiveInteger"/>
+        </xs:sequence></xs:complexType></xs:element>
+      </xs:choice>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+</xs:schema>

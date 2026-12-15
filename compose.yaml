@@ -1,0 +1,14 @@
+services:
+  aarsoppgjor:
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    volumes:
+      - accounts:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  accounts:

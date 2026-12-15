@@ -1,0 +1,19 @@
+name: Kontroller
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: docker compose up --build -d
+      - run: curl --fail --retry 8 --retry-connrefused http://127.0.0.1:3000/api/state
+      - if: always()
+        run: docker compose down -v
