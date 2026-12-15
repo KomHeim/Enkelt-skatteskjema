@@ -94,7 +94,12 @@ function App({ initial }: { initial: State }) {
     go(0);
   }
   function year(y: number) {
-    if (dirty && !books.some((x) => x.id === b.id)) {
+    if (
+      dirty &&
+      !books.some(
+        (x) => x.id === b.id || (x.org && x.org === b.org && x.year === y),
+      )
+    ) {
       patch({ year: y });
       return;
     }
