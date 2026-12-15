@@ -1,0 +1,79 @@
+name: Merge tested Dependabot patches
+on:
+  workflow_run:
+    workflows: ['Kontroller']
+    types: [completed]
+permissions:
+  actions: read
+  checks: read
+  statuses: read
+  contents: write
+  pull-requests: write
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      # Never check out PR code, use artifacts or install dependencies in this job.
+      - name: Verify bot, immutable patch commit and checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {setTimeout as wait} from 'node:timers/promises';
+          const {workflow_run:run,repository:repo}=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH));
+          const sha=run.head_sha, branch=run.head_branch;
+          const bot=user=>user?.login==='dependabot[bot]' && user.type==='Bot';
+          async function api(path,body){
+            const res=await fetch(process.env.GITHUB_API_URL+'/repos/'+repo.full_name+(path?'/'+path:''),{
+              method:body?'PUT':'GET',redirect:'error',
+              headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'},
+              body:body?JSON.stringify(body):undefined
+            });
+            if(!res.ok)throw Error('GitHub returned '+res.status+' for '+path.split('?')[0]);
+            return res.json();
+          }
+          async function merge(){
+            if(run.path!=='.github/workflows/check.yml' || !branch.startsWith('dependabot/'))return;
+            const prs=await api('pulls?state=open&head='+encodeURIComponent(repo.owner.login+':'+branch));
+            if(prs.length!==1)return;
+            const path='pulls/'+prs[0].number;
+            const valid=p=>bot(p.user)&&p.head.repo?.id===repo.id&&p.head.sha===sha&&p.base.ref===repo.default_branch&&
+              p.state==='open'&&!p.draft&&p.commits===1&&p.changed_files>0&&p.changed_files<=100;
+            const pr=await api(path);
+            if(!valid(pr))return;
+            const commit=await api('commits/'+sha);
+            if(!bot(commit.author)||!commit.commit.verification?.verified)return;
+            const msg=commit.commit.message;
+            const match=msg.split('\n')[0].match(/\bbump\s+\S+\s+from\s+v?(\d+\.\d+)\.(\d+)\s+to\s+v?(\d+\.\d+)\.(\d+)(?:\s+in\s+\S+)?$/i);
+            if(!match||match[1]!==match[3]||Number(match[4])<=Number(match[2]))return;
+            if([...msg.matchAll(/^\s*update-type:\s*(\S+)/gm)].some(m=>m[1]!=='version-update:semver-patch'))return;
+            const files=await api(path+'/files?per_page=100');
+            if(files.length!==pr.changed_files||files.some(f=>f.status!=='modified'||!/^(?:(?:web\/|floatport\/|scripts\/verify-tools\/skills\/|website\/)?(?:package(?:-lock)?\.json|pnpm-lock\.yaml|Pipfile(?:\.lock)?|requirements[\w.-]*\.txt|Dockerfile(?:\.web)?)|\.github\/workflows\/[\w.-]+\.ya?ml)$/.test(f.filename)))return;
+            const reviews=await api(path+'/reviews?per_page=100');
+            if(reviews.length===100||reviews.some(r=>r.state==='CHANGES_REQUESTED'))return;
+            for(let n=0;n<40;n++){
+              const [checks,status,p]=await Promise.all([api('commits/'+sha+'/check-runs?per_page=100'),api('commits/'+sha+'/status'),api(path)]);
+              if(!valid(p)||p.base.sha!==pr.base.sha||checks.total_count>100||checks.total_count===0)return;
+              if(!checks.check_runs.some(c=>c.app?.slug==='github-actions'&&c.details_url?.includes('/actions/runs/'+run.id+'/')&&c.conclusion==='success'))return;
+              if(checks.check_runs.some(c=>c.status==='completed'&&!['success','skipped','neutral'].includes(c.conclusion)))return;
+              if(checks.check_runs.every(c=>c.status==='completed')&&(!status.total_count||status.state==='success')&&p.mergeable&&p.mergeable_state==='clean'){
+                const settings=await api('');
+                const method=settings.allow_squash_merge?'squash':settings.allow_merge_commit?'merge':'rebase';
+                const result=await api(path+'/merge',{sha,merge_method:method});
+                if(!result.merged)throw Error('Merge refused');
+                console.log('Merged verified patch #'+p.number);
+                return;
+              }
+              await wait(15000);
+            }
+            console.log('Checks or review still outstanding. Leaving PR open.');
+          }
+          await merge();
+          NODE
