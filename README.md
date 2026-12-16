@@ -30,4 +30,4 @@ Avgrenset til enkle forhold. Ingen konsern, særskatt, finansforetak, aksjeinves
 
 `npm run check` kjører lint, typekontroll, Vitest og produksjonsbygg. Testene dekker beregninger, import, SQLite og lokal testinnsending. Offentlige mottak er ikke verifisert.
 
-[MIT](LICENSE) · Paul Kjønnøy
+[MIT](LICENSE) · 
