@@ -1,12 +1,13 @@
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS base
 WORKDIR /app
+
+FROM base AS build
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run check && npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24-bookworm-slim
-WORKDIR /app
+FROM base
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
